@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Appointment Booking - Google Calendar Sync</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .step-indicator {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 30px;
+            position: relative;
+        }
+
+        .step-indicator::before {
+            content: '';
+            position: absolute;
+            top: 20px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #e0e0e0;
+            z-index: 0;
+        }
+
+        .step {
+            flex: 1;
+            text-align: center;
+            position: relative;
+            z-index: 1;
+        }
+
+        .step-circle {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #e0e0e0;
+            color: #999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 8px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        .step.active .step-circle {
+            background: #667eea;
+            color: white;
+        }
+
+        .step.completed .step-circle {
+            background: #10b981;
+            color: white;
+        }
+
+        .step-label {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .step.active .step-label {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .section {
+            display: none;
+        }
+
+        .section.active {
+            display: block;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .calendar {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+        }
+
+        .calendar-header {
+            text-align: center;
+            font-weight: 600;
+            color: #666;
+            font-size: 12px;
+            padding: 8px;
+        }
+
+        .calendar-day {
+            aspect-ratio: 1;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+
+        .calendar-day:hover:not(.disabled):not(.past) {
+            border-color: #667eea;
+            background: #f3f4f6;
+        }
+
+        .calendar-day.selected {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .calendar-day.disabled, .calendar-day.past {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .time-slots {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .time-slot {
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .time-slot:hover {
+            border-color: #667eea;
+            background: #f3f4f6;
+        }
+
+        .time-slot.selected {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+
+        .confirmation {
+            text-align: center;
+            padding: 20px;
+        }
+
+        .confirmation-icon {
+            width: 80px;
+            height: 80px;
+            background: #10b981;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 20px;
+            color: white;
+            font-size: 40px;
+        }
+
+        .confirmation h2 {
+            color: #10b981;
+            margin-bottom: 15px;
+        }
+
+        .appointment-details {
+            background: #f3f4f6;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: left;
+            margin: 20px 0;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            font-weight: 600;
+            color: #666;
+        }
+
+        .detail-value {
+            color: #333;
+        }
+
+        .alert {
+            background: #fef3c7;
+            border: 2px solid #f59e0b;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .alert-info {
+            background: #dbeafe;
+            border-color: #3b82f6;
+        }
+
+        .alert strong {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .setup-instructions {
+            background: #f3f4f6;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            text-align: left;
+        }
+
+        .setup-instructions h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .setup-instructions ol {
+            margin-left: 20px;
+        }
+
+        .setup-instructions li {
+            margin-bottom: 10px;
+            line-height: 1.6;
+        }
+
+        .setup-instructions code {
+            background: #e0e0e0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📅 Book Your Appointment</h1>
+            <p>Automatically syncs to your Google Calendar</p>
+        </div>
+
+        <div class="content">
+            <div class="step-indicator">
+                <div class="step active" data-step="1">
+                    <div class="step-circle">1</div>
+                    <div class="step-label">Your Info</div>
+                </div>
+                <div class="step" data-step="2">
+                    <div class="step-circle">2</div>
+                    <div class="step-label">Date & Time</div>
+                </div>
+                <div class="step" data-step="3">
+                    <div class="step-circle">3</div>
+                    <div class="step-label">Confirm</div>
+                </div>
+            </div>
+
+            <!-- Step 1: Personal Information -->
+            <div class="section active" id="step1">
+                <div class="form-group">
+                    <label for="name">Full Name *</label>
+                    <input type="text" id="name" placeholder="John Doe" required>
+                </div>
+                <div class="form-group">
+                    <label for="email">Email Address *</label>
+                    <input type="email" id="email" placeholder="john@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label for="phone">Phone Number *</label>
+                    <input type="tel" id="phone" placeholder="+1 (555) 123-4567" required>
+                </div>
+                <div class="form-group">
+                    <label for="service">Service Type *</label>
+                    <select id="service" required>
+                        <option value="">Select a service</option>
+                        <option value="Consultation">Consultation</option>
+                        <option value="Business Meeting">Business Meeting</option>
+                        <option value="Health Checkup">Health Checkup</option>
+                        <option value="Interview">Interview</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="notes">Additional Notes (Optional)</label>
+                    <textarea id="notes" placeholder="Any special requirements or information we should know..."></textarea>
+                </div>
+                <div class="buttons">
+                    <button class="btn-primary" onclick="nextStep()">Next →</button>
+                </div>
+            </div>
+
+            <!-- Step 2: Date & Time Selection -->
+            <div class="section" id="step2">
+                <div class="form-group">
+                    <label>Select Date *</label>
+                    <div class="calendar" id="calendar"></div>
+                </div>
+                <div class="form-group">
+                    <label>Select Time *</label>
+                    <div class="time-slots" id="timeSlots"></div>
+                </div>
+                <div class="buttons">
+                    <button class="btn-secondary" onclick="prevStep()">← Back</button>
+                    <button class="btn-primary" onclick="nextStep()">Next →</button>
+                </div>
+            </div>
+
+            <!-- Step 3: Confirmation -->
+            <div class="section" id="step3">
+                <div class="appointment-details" id="reviewDetails"></div>
+                <div class="buttons">
+                    <button class="btn-secondary" onclick="prevStep()">← Back</button>
+                    <button class="btn-primary" onclick="confirmAppointment()">Confirm & Sync to Calendar</button>
+                </div>
+            </div>
+
+            <!-- Success Message -->
+            <div class="section" id="success">
+                <div class="confirmation">
+                    <div class="confirmation-icon">✓</div>
+                    <h2>Appointment Confirmed!</h2>
+                    <p id="syncStatus">Appointment has been created.</p>
+                    <div class="appointment-details" id="confirmedDetails"></div>
+                    <div class="buttons">
+                        <button class="btn-primary" onclick="resetForm()">Book Another Appointment</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Setup Instructions -->
+            <div class="setup-instructions">
+                <h3>🔧 Google Calendar API Setup Instructions</h3>
+                <p>Follow these steps to enable automatic calendar syncing:</p>
+                <ol>
+                    <li><strong>Go to Google Cloud Console:</strong> Visit <a href="https://console.cloud.google.com/" target="_blank">console.cloud.google.com</a></li>
+                    <li><strong>Create a new project:</strong> Click "Select a project" → "New Project" → Give it a name → Create</li>
+                    <li><strong>Enable Google Calendar API:</strong>
+                        <ul>
+                            <li>Go to "APIs & Services" → "Library"</li>
+                            <li>Search for "Google Calendar API"</li>
+                            <li>Click on it and press "Enable"</li>
+                        </ul>
+                    </li>
+                    <li><strong>Create credentials:</strong>
+                        <ul>
+                            <li>Go to "APIs & Services" → "Credentials"</li>
+                            <li>Click "Create Credentials" → "API Key" (save this key)</li>
+                            <li>Click "Create Credentials" → "OAuth client ID"</li>
+                            <li>Configure consent screen if prompted (choose "External", add app name)</li>
+                            <li>Choose "Web application" as application type</li>
+                            <li>Add authorized JavaScript origins: <code>http://localhost</code> or your domain</li>
+                            <li>Save the Client ID</li>
+                        </ul>
+                    </li>
+                    <li><strong>Update the code:</strong> Open this HTML file in a text editor and replace:
+                        <ul>
+                            <li><code>YOUR_CLIENT_ID_HERE</code> with your OAuth Client ID</li>
+                            <li><code>YOUR_API_KEY_HERE</code> with your API Key</li>
+                        </ul>
+                    </li>
+                    <li><strong>Test:</strong> Open the file in your browser and book an appointment. You'll be prompted to authorize Google Calendar access.</li>
+                </ol>
+                <p><strong>Note:</strong> For production use, you should host this on a proper web server with HTTPS.</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script>
+        // ============================================
+        // GOOGLE CALENDAR API CONFIGURATION
+        // ============================================
+        const CLIENT_ID = '296413464007-la0o5185n7402klee6i52hvj1u3044j7.apps.googleusercontent.com';
+        const API_KEY = 'AIzaSyC2OReGVvDpH7rOfK3XuqWIPEMrJ0CP8PM';
+        const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest';
+        const SCOPES = 'https://www.googleapis.com/auth/calendar.events';
+
+        let tokenClient;
+        let gapiInited = false;
+        let gisInited = false;
+        let currentStep = 1;
+        let selectedDate = null;
+        let selectedTime = null;
+
+        const appointmentData = {
+            name: '',
+            email: '',
+            phone: '',
+            service: '',
+            notes: '',
+            date: '',
+            time: ''
+        };
+
+        // Initialize Google API
+        function gapiLoaded() {
+            gapi.load('client', initializeGapiClient);
+        }
+
+        async function initializeGapiClient() {
+            try {
+                await gapi.client.init({
+                    apiKey: API_KEY,
+                    discoveryDocs: [DISCOVERY_DOC],
+                });
+                gapiInited = true;
+                console.log('Google API initialized');
+            } catch (error) {
+                console.error('Error initializing GAPI:', error);
+            }
+        }
+
+        function gisLoaded() {
+            try {
+                tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: CLIENT_ID,
+                    scope: SCOPES,
+                    callback: '', // defined later
+                });
+                gisInited = true;
+                console.log('Google Identity Services initialized');
+            } catch (error) {
+                console.error('Error initializing GIS:', error);
+            }
+        }
+
+        // Check if credentials are configured
+        function areCredentialsConfigured() {
+            return CLIENT_ID !== 'YOUR_CLIENT_ID_HERE.apps.googleusercontent.com' && 
+                   API_KEY !== 'YOUR_API_KEY_HERE';
+        }
+
+        // Initialize calendar
+        function initCalendar() {
+            const calendar = document.getElementById('calendar');
+            const today = new Date();
+            const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            
+            daysOfWeek.forEach(day => {
+                const header = document.createElement('div');
+                header.className = 'calendar-header';
+                header.textContent = day;
+                calendar.appendChild(header);
+            });
+
+            for (let i = 0; i < 35; i++) {
+                const date = new Date(today);
+                date.setDate(today.getDate() + i);
+                
+                const dayElement = document.createElement('div');
+                dayElement.className = 'calendar-day';
+                dayElement.textContent = date.getDate();
+                
+                if (i === 0) {
+                    dayElement.classList.add('past');
+                }
+                
+                dayElement.onclick = () => selectDate(date, dayElement);
+                calendar.appendChild(dayElement);
+            }
+        }
+
+        function selectDate(date, element) {
+            if (element.classList.contains('past')) return;
+            
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                el.classList.remove('selected');
+            });
+            element.classList.add('selected');
+            selectedDate = date;
+            
+            generateTimeSlots();
+        }
+
+        function generateTimeSlots() {
+            const timeSlotsContainer = document.getElementById('timeSlots');
+            timeSlotsContainer.innerHTML = '';
+            
+            const times = [
+                '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM',
+                '11:00 AM', '11:30 AM', '01:00 PM', '01:30 PM',
+                '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM',
+                '04:00 PM', '04:30 PM', '05:00 PM'
+            ];
+
+            times.forEach(time => {
+                const slot = document.createElement('div');
+                slot.className = 'time-slot';
+                slot.textContent = time;
+                slot.onclick = () => selectTime(time, slot);
+                timeSlotsContainer.appendChild(slot);
+            });
+        }
+
+        function selectTime(time, element) {
+            document.querySelectorAll('.time-slot').forEach(el => {
+                el.classList.remove('selected');
+            });
+            element.classList.add('selected');
+            selectedTime = time;
+        }
+
+        function nextStep() {
+            if (currentStep === 1) {
+                if (!validateStep1()) return;
+                saveStep1Data();
+            } else if (currentStep === 2) {
+                if (!validateStep2()) return;
+                saveStep2Data();
+                showReview();
+            }
+
+            document.getElementById(`step${currentStep}`).classList.remove('active');
+            document.querySelectorAll(`.step[data-step="${currentStep}"]`)[0].classList.add('completed');
+            
+            currentStep++;
+            
+            document.getElementById(`step${currentStep}`).classList.add('active');
+            document.querySelectorAll(`.step[data-step="${currentStep}"]`)[0].classList.add('active');
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function prevStep() {
+            document.getElementById(`step${currentStep}`).classList.remove('active');
+            document.querySelectorAll(`.step[data-step="${currentStep}"]`)[0].classList.remove('active');
+            
+            currentStep--;
+            
+            document.getElementById(`step${currentStep}`).classList.add('active');
+            document.querySelectorAll(`.step[data-step="${currentStep}"]`)[0].classList.remove('completed');
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function validateStep1() {
+            const name = document.getElementById('name').value.trim();
+            const email = document.getElementById('email').value.trim();
+            const phone = document.getElementById('phone').value.trim();
+            const service = document.getElementById('service').value;
+
+            if (!name || !email || !phone || !service) {
+                alert('Please fill in all required fields');
+                return false;
+            }
+
+            if (!email.includes('@')) {
+                alert('Please enter a valid email address');
+                return false;
+            }
+
+            return true;
+        }
+
+        function validateStep2() {
+            if (!selectedDate) {
+                alert('Please select a date');
+                return false;
+            }
+            if (!selectedTime) {
+                alert('Please select a time');
+                return false;
+            }
+            return true;
+        }
+
+        function saveStep1Data() {
+            appointmentData.name = document.getElementById('name').value.trim();
+            appointmentData.email = document.getElementById('email').value.trim();
+            appointmentData.phone = document.getElementById('phone').value.trim();
+            appointmentData.service = document.getElementById('service').value;
+            appointmentData.notes = document.getElementById('notes').value.trim();
+        }
+
+        function saveStep2Data() {
+            appointmentData.date = selectedDate.toLocaleDateString('en-US', { 
+                weekday: 'long', 
+                year: 'numeric', 
+                month: 'long', 
+                day: 'numeric' 
+            });
+            appointmentData.time = selectedTime;
+        }
+
+        function showReview() {
+            const reviewDetails = document.getElementById('reviewDetails');
+            reviewDetails.innerHTML = `
+                <div class="detail-row">
+                    <span class="detail-label">Name:</span>
+                    <span class="detail-value">${appointmentData.name}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Email:</span>
+                    <span class="detail-value">${appointmentData.email}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Phone:</span>
+                    <span class="detail-value">${appointmentData.phone}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Service:</span>
+                    <span class="detail-value">${appointmentData.service}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Date:</span>
+                    <span class="detail-value">${appointmentData.date}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Time:</span>
+                    <span class="detail-value">${appointmentData.time}</span>
+                </div>
+                ${appointmentData.notes ? `
+                <div class="detail-row">
+                    <span class="detail-label">Notes:</span>
+                    <span class="detail-value">${appointmentData.notes}</span>
+                </div>
+                ` : ''}
+            `;
+        }
+
+        async function confirmAppointment() {
+            document.getElementById('step3').classList.remove('active');
+            document.getElementById('success').classList.add('active');
+            document.querySelectorAll('.step')[2].classList.add('completed');
+            
+            const confirmedDetails = document.getElementById('confirmedDetails');
+            confirmedDetails.innerHTML = document.getElementById('reviewDetails').innerHTML;
+            
+            // Try to add to Google Calendar if credentials are configured
+            if (areCredentialsConfigured()) {
+                await addToGoogleCalendar();
+            } else {
+                document.getElementById('syncStatus').textContent = '⚠️ Set up Google Calendar API to enable auto-sync (see instructions below).';
+            }
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function addToGoogleCalendar() {
+            const statusElement = document.getElementById('syncStatus');
+            
+            if (!gapiInited || !gisInited) {
+                statusElement.textContent = '⚠️ Google Calendar API not initialized. Please check your credentials.';
+                return;
+            }
+
+            try {
+                // Parse the date and time
+                const appointmentDate = new Date(selectedDate);
+                const [time, period] = selectedTime.split(' ');
+                let [hours, minutes] = time.split(':').map(Number);
+                
+                if (period === 'PM' && hours !== 12) hours += 12;
+                if (period === 'AM' && hours === 12) hours = 0;
+                
+                appointmentDate.setHours(hours, minutes, 0);
+                
+                const endDate = new Date(appointmentDate);
+                endDate.setHours(endDate.getHours() + 1);
+
+                // Create the event
+                const event = {
+                    'summary': `${appointmentData.service} - ${appointmentData.name}`,
+                    'description': `Appointment Details:\n\nName: ${appointmentData.name}\nEmail: ${appointmentData.email}\nPhone: ${appointmentData.phone}\nService: ${appointmentData.service}\n${appointmentData.notes ? '\nNotes: ' + appointmentData.notes : ''}`,
+                    'start': {
+                        'dateTime': appointmentDate.toISOString(),
+                        'timeZone': Intl.DateTimeFormat().resolvedOptions().timeZone
+                    },
+                    'end': {
+                        'dateTime': endDate.toISOString(),
+                        'timeZone': Intl.DateTimeFormat().resolvedOptions().timeZone
+                    },
+                    'attendees': [
+                        {'email': appointmentData.email}
+                    ],
+                    'reminders': {
+                        'useDefault': false,
+                        'overrides': [
+                            {'method': 'email', 'minutes': 24 * 60},
+                            {'method': 'popup', 'minutes': 30}
+                        ]
+                    }
+                };
+
+                statusElement.textContent = '⏳ Connecting to Google Calendar...';
+
+                // Request authorization and add event
+                tokenClient.callback = async (response) => {
+                    if (response.error !== undefined) {
+                        statusElement.textContent = '❌ Authorization failed. Please try again.';
+                        console.error(response);
+                        return;
+                    }
+
+                    try {
+                        const request = await gapi.client.calendar.events.insert({
+                            'calendarId': 'primary',
+                            'resource': event
+                        });
+
+                        statusElement.textContent = '✅ Successfully synced to your Google Calendar!';
+                        console.log('Event created:', request.result);
+                    } catch (err) {
+                        statusElement.textContent = '❌ Failed to add to calendar. Please check console for details.';
+                        console.error('Error creating event:', err);
+                    }
+                };
+
+                // Check if we already have an access token
+                if (gapi.client.getToken() === null) {
+                    tokenClient.requestAccessToken({prompt: 'consent'});
+                } else {
+                    tokenClient.requestAccessToken({prompt: ''});
+                }
+
+            } catch (error) {
+                statusElement.textContent = '❌ Error creating calendar event. Please try again.';
+                console.error('Error:', error);
+            }
+        }
+
+        function resetForm() {
+            currentStep = 1;
+            selectedDate = null;
+            selectedTime = null;
+            
+            document.getElementById('success').classList.remove('active');
+            document.getElementById('step1').classList.add('active');
+            
+            document.querySelectorAll('.step').forEach((step, index) => {
+                step.classList.remove('active', 'completed');
+                if (index === 0) step.classList.add('active');
+            });
+            
+            document.getElementById('name').value = '';
+            document.getElementById('email').value = '';
+            document.getElementById('phone').value = '';
+            document.getElementById('service').value = '';
+            document.getElementById('notes').value = '';
+            
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                el.classList.remove('selected');
+            });
+            document.getElementById('timeSlots').innerHTML = '';
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Initialize on page load
+        window.addEventListener('load', function() {
+            initCalendar();
+            gapiLoaded();
+            gisLoaded();
+        });
+    </script>
+</body>
+</html>
